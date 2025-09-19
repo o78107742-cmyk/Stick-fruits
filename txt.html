@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stickman Game</title>
+  <style>
+    body {
+      margin: 0;
+      background: black;
+      color: white;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Lobby */
+    #lobby, #gameScreen, #onlineScreen, #shopScreen {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #lobby.active {
+      display: flex;
+      background: black;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 20px;
+    }
+
+    #lobby h1, #shopScreen h1 {
+      cursor: pointer;
+      font-size: 28px;
+      font-weight: bold;
+      color: white;
+      border: 2px solid white;
+      padding: 8px 16px;
+      border-radius: 8px;
+      transition: 0.2s;
+      margin: 5px 0;
+    }
+
+    #lobby h1:hover, #shopScreen h1:hover {
+      background: white;
+      color: black;
+    }
+
+    #roupasBtn {
+      cursor: default;
+      opacity: 0.7;
+    }
+
+    #lobby #roupasBtn:hover {
+      background: none;
+      color: white;
+    }
+
+    /* Game */
+    #gameScreen.active, #onlineScreen.active {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #3a9d23;
+    }
+
+    canvas {
+      border: 3px solid white;
+      image-rendering: pixelated;
+    }
+
+    #hud, #moneyHud {
+      margin: 5px;
+      font-size: 18px;
+      font-weight: bold;
+      color: white;
+    }
+
+    #moneyHud {
+      position: absolute;
+      top: 5px;
+      left: 10px;
+    }
+
+    /* Botões de controle */
+    .controls {
+      margin-top: 15px;
+      display: grid;
+      grid-template-columns: 60px 60px 60px;
+      grid-template-rows: 60px 60px;
+      gap: 5px;
+      justify-content: center;
+    }
+
+    button {
+      font-size: 22px;
+      font-weight: bold;
+      border: none;
+      background: white;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+    }
+
+    button:active {
+      background: #ddd;
+    }
+
+    .up { grid-column: 2; grid-row: 1; }
+    .left { grid-column: 1; grid-row: 2; }
+    .down { grid-column: 2; grid-row: 2; }
+    .right { grid-column: 3; grid-row: 2; }
+    .shoot { grid-column: 2; grid-row: 3; background: red; color: white; }
+  </style>
+</head>
+<body>
+  <!-- LOBBY -->
+  <div id="lobby" class="active">
+    <h1 id="enterBtn">Entrar</h1>
+    <h1 id="roupasBtn">Roupas</h1>
+    <h1 id="onlineBtn">Online</h1>
+    <h2 id="moneyDisplay">MONEY: 0</h2>
+  </div>
+
+  <!-- GAME -->
+  <div id="gameScreen">
+    <div id="moneyHud">MONEY: 0</div>
+    <canvas id="game" width="384" height="384"></canvas>
+    <p id="hud"></p>
+    <div class="controls">
+      <button class="up">⬆️</button>
+      <button class="left">⬅️</button>
+      <button class="down">⬇️</button>
+      <button class="right">➡️</button>
+      <button class="shoot">🔫</button>
+    </div>
+    <h1 id="shopBtn">Loja</h1>
+  </div>
+
+  <!-- LOJA -->
+  <div id="shopScreen">
+    <h1 id="buyTesoura">Comprar Tesoura (100 MONEY)</h1>
+    <h1 onclick="closeShop()">Voltar</h1>
+  </div>
+
+  <script>
+    let money = parseInt(localStorage.getItem("money")) || 0;
+    let hasTesoura = localStorage.getItem("tesoura") === "true";
+
+    function updateMoneyUI() {
+      document.getElementById("moneyDisplay").innerText = "MONEY: " + money;
+      document.getElementById("moneyHud").innerText = "MONEY: " + money;
+    }
+    updateMoneyUI();
+
+    // Lobby
+    const lobby = document.getElementById("lobby");
+    const gameScreen = document.getElementById("gameScreen");
+    const shopScreen = document.getElementById("shopScreen");
+
+    document.getElementById("enterBtn").addEventListener("click", () => {
+      lobby.classList.remove("active");
+      gameScreen.classList.add("active");
+      startGame();
+    });
+
+    document.getElementById("shopBtn").addEventListener("click", () => {
+      gameScreen.classList.remove("active");
+      shopScreen.classList.add("active");
+    });
+
+    function closeShop() {
+      shopScreen.classList.remove("active");
+      gameScreen.classList.add("active");
+    }
+
+    // Comprar Tesoura
+    document.getElementById("buyTesoura").addEventListener("click", () => {
+      if (hasTesoura) {
+        alert("Você já comprou a Tesoura!");
+        return;
+      }
+      if (money >= 100) {
+        money -= 100;
+        hasTesoura = true;
+        localStorage.setItem("money", money);
+        localStorage.setItem("tesoura", "true");
+        updateMoneyUI();
+        alert("Tesoura comprada! Agora você ganha dinheiro em dobro!");
+      } else {
+        alert("Money insuficiente!");
+      }
+    });
+
+    // Jogo
+    function startGame() {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const tileSize = 32;
+      const mapSize = 12;
+
+      let player = { x: 6, y: 6, dir: "down" };
+      let zombie = { x: 1, y: 1, alive: true };
+      let hp = 2;
+      let bullets = [];
+
+      function randomZombie() {
+        zombie.x = Math.floor(Math.random() * mapSize);
+        zombie.y = Math.floor(Math.random() * mapSize);
+        zombie.alive = true;
+      }
+
+      function drawStickman(x, y) {
+        const px = x * tileSize + tileSize / 2;
+        const py = y * tileSize + tileSize / 2;
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, py - 8, 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px, py - 2);
+        ctx.lineTo(px, py + 14);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px - 8, py + 2);
+        ctx.lineTo(px + 8, py + 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px, py + 14);
+        ctx.lineTo(px - 6, py + 22);
+        ctx.moveTo(px, py + 14);
+        ctx.lineTo(px + 6, py + 22);
+        ctx.stroke();
+
+        ctx.fillStyle = "white";
+        if (player.dir === "right") ctx.fillRect(px + 8, py, 2, 2);
+        if (player.dir === "left") ctx.fillRect(px - 10, py, 2, 2);
+        if (player.dir === "up") ctx.fillRect(px - 1, py - 14, 2, 2);
+        if (player.dir === "down") ctx.fillRect(px - 1, py + 6, 2, 2);
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let y = 0; y < mapSize; y++) {
+          for (let x = 0; x < mapSize; x++) {
+            ctx.fillStyle = "#ff0000"; // Vermelho
+            ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+          }
+        }
+        drawStickman(player.x, player.y);
+
+        if (zombie.alive) {
+          ctx.fillStyle = "darkred";
+          ctx.fillRect(zombie.x * tileSize + 10, zombie.y * tileSize + 10, 12, 12);
+        }
+
+        ctx.fillStyle = "yellow";
+        bullets.forEach(b => {
+          ctx.fillRect(b.x, b.y, 2, 2);
+        });
+
+        document.getElementById("hud").innerText = "HP: " + hp;
+      }
+
+      function move(dx, dy, dir) {
+        player.x = Math.max(0, Math.min(mapSize - 1, player.x + dx));
+        player.y = Math.max(0, Math.min(mapSize - 1, player.y + dy));
+        player.dir = dir;
+      }
+
+      function shoot() {
+        let px = player.x * tileSize + tileSize / 2;
+        let py = player.y * tileSize + tileSize / 2;
+        let dx = 0, dy = 0;
+        if (player.dir === "right") dx = 4;
+        if (player.dir === "left") dx = -4;
+        if (player.dir === "up") dy = -4;
+        if (player.dir === "down") dy = 4;
+        bullets.push({ x: px, y: py, dx, dy });
+      }
+
+      function update() {
+        bullets.forEach((b, i) => {
+          b.x += b.dx;
+          b.y += b.dy;
+          if (zombie.alive) {
+            let zx = zombie.x * tileSize + tileSize / 2;
+            let zy = zombie.y * tileSize + tileSize / 2;
+            if (Math.abs(b.x - zx) < 10 && Math.abs(b.y - zy) < 10) {
+              zombie.alive = false;
+              bullets.splice(i, 1);
+
+              let ganho = hasTesoura ? 2 : 1;
+              money += ganho;
+              localStorage.setItem("money", money);
+              updateMoneyUI();
+
+              randomZombie();
+            }
+          }
+        });
+
+        draw();
+        requestAnimationFrame(update);
+      }
+
+      // Controles
+      document.querySelector(".up").onclick = () => move(0, -1, "up");
+      document.querySelector(".down").onclick = () => move(0, 1, "down");
+      document.querySelector(".left").onclick = () => move(-1, 0, "left");
+      document.querySelector(".right").onclick = () => move(1, 0, "right");
+      document.querySelector(".shoot").onclick = () => shoot();
+
+      randomZombie();
+      draw();
+      update();
+    }
+  </script>
+</body>
+</html>
